@@ -246,3 +246,7 @@ MonoBehaviour:
   jumpHeight: 0.9
   jumpDuration: 1.15
   landingFrameCount: 4
+  maxHealth: 350
+  maxMana: 150
+  attackManaCost: 15
+  deathGroundOffset: -0.28

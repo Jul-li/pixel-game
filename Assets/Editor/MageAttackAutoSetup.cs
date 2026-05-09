@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 public static class MageAttackAutoSetup
 {
     private const string DemoScenePath = "Assets/Scenes/MageAttackDemo.unity";
-    private const string RequiredSetupVersion = "2026-05-08-mage-air-control-v28";
+    private const string RequiredSetupVersion = "2026-05-08-enemy-reset-after-player-death-v36";
     private const string SetupVersionKey = "MageAttackUnity.AutoSetupVersion";
     private const string IdleFrameFolderPath = "Assets/GameAssets/02_Character/Mage/Idle";
 

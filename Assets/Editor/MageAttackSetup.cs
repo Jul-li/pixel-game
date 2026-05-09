@@ -18,6 +18,12 @@ public static class MageAttackSetup
     private const string UiHpBarPath = "Assets/GameAssets/04_UI/HPBar/pixgame_ui_hp_bar.png";
     private const string UiMpBarPath = "Assets/GameAssets/04_UI/MPBar/pixgame_ui_mp_bar.png";
     private const string UiStatusBarPath = "Assets/GameAssets/04_UI/StatusBar/pixgame_ui_status_bar.png";
+    private const string UiMonsterHpFramePath = "Assets/GameAssets/04_UI/MonsterHPFrame/pixgame_ui_monster_hp_frame.png";
+    private const string UiMonsterHpBarPath = "Assets/GameAssets/04_UI/MonsterHPBar/pixgame_ui_monster_hp_bar.png";
+    private const string SkillIcePath = "Assets/GameAssets/02_Character/Mage/Skill/Ice/pixgame_mage_skill_ice.png";
+    private const string SkillFirePath = "Assets/GameAssets/02_Character/Mage/Skill/Fire/pixgame_mage_skill_fire.png";
+    private const string SkillLightningPath = "Assets/GameAssets/02_Character/Mage/Skill/Lightning/pixgame_mage_skill_lightning.png";
+    private const string DisabledSkillIconFolder = "Assets/Art/DisabledSkillIcons";
     private const string CrystalBugFrameFolderPath = "Assets/GameAssets/02_Character/CrystalBug";
     private const string CrystalBugWalkFolderPath = CrystalBugFrameFolderPath + "/Walk";
     private const string CrystalBugAttackFolderPath = CrystalBugFrameFolderPath + "/Attack";
@@ -499,6 +505,10 @@ public static class MageAttackSetup
         serializedPlayerController.FindProperty("jumpHeight").floatValue = 0.9f;
         serializedPlayerController.FindProperty("jumpDuration").floatValue = 1.15f;
         serializedPlayerController.FindProperty("landingFrameCount").intValue = 4;
+        serializedPlayerController.FindProperty("maxHealth").intValue = 350;
+        serializedPlayerController.FindProperty("maxMana").intValue = 150;
+        serializedPlayerController.FindProperty("attackManaCost").intValue = 15;
+        serializedPlayerController.FindProperty("deathGroundOffset").floatValue = -0.28f;
         serializedPlayerController.ApplyModifiedPropertiesWithoutUndo();
         GetOrAdd<MageAttackEvents>(instance);
 
@@ -630,6 +640,9 @@ public static class MageAttackSetup
         body.bodyType = RigidbodyType2D.Kinematic;
         body.gravityScale = 0f;
 
+        Transform healthBarRoot = CreateOrUpdateEnemyHealthBar(instance.transform);
+        Transform healthBarFill = healthBarRoot != null ? healthBarRoot.Find("MonsterHPBar") : null;
+
         CrystalBugController controller = GetOrAdd<CrystalBugController>(instance);
         SerializedObject serializedController = new SerializedObject(controller);
         AssignSpriteArray(serializedController.FindProperty("walkFrames"), walkFrames);
@@ -640,6 +653,9 @@ public static class MageAttackSetup
         serializedController.FindProperty("stopX").floatValue = 5.8f;
         serializedController.FindProperty("attackDistance").floatValue = 1.35f;
         serializedController.FindProperty("chaseResumeDistance").floatValue = 1.6f;
+        serializedController.FindProperty("attackVerticalRange").floatValue = 0.58f;
+        serializedController.FindProperty("attackDamage").intValue = 25;
+        serializedController.FindProperty("attackDamageFrameIndex").intValue = 8;
         serializedController.FindProperty("player").objectReferenceValue = null;
         serializedController.FindProperty("flipSpriteToFaceLeft").boolValue = false;
         serializedController.ApplyModifiedPropertiesWithoutUndo();
@@ -650,11 +666,43 @@ public static class MageAttackSetup
         AssignSpriteArray(serializedHealth.FindProperty("deathFrames"), deathFrames);
         serializedHealth.FindProperty("deathFrameRate").floatValue = 12f;
         serializedHealth.FindProperty("destroyDelayAfterDeath").floatValue = 0.15f;
+        serializedHealth.FindProperty("healthBarRoot").objectReferenceValue = healthBarRoot;
+        serializedHealth.FindProperty("healthBarFill").objectReferenceValue = healthBarFill;
+        serializedHealth.FindProperty("healthBarFillFullWidth").floatValue = 2.68f;
+        serializedHealth.FindProperty("healthBarFillCenterX").floatValue = 0f;
         serializedHealth.ApplyModifiedPropertiesWithoutUndo();
 
         GameObject saved = PrefabUtility.SaveAsPrefabAsset(instance, CrystalBugPrefabPath);
         FinishPrefabContents(instance, loadedFromPrefab);
         return saved;
+    }
+
+    private static Transform CreateOrUpdateEnemyHealthBar(Transform parent)
+    {
+        Transform existing = parent.Find("EnemyHealthBar");
+        if (existing != null)
+        {
+            Object.DestroyImmediate(existing.gameObject);
+        }
+
+        Sprite frameSprite = ConfigureUiSprite(UiMonsterHpFramePath);
+        Sprite barSprite = ConfigureUiSprite(UiMonsterHpBarPath);
+        if (frameSprite == null || barSprite == null)
+        {
+            Debug.LogWarning("Missing monster HP UI sprites.");
+            return null;
+        }
+
+        GameObject root = new GameObject("EnemyHealthBar");
+        root.transform.SetParent(parent);
+        root.transform.localPosition = new Vector3(0f, 2.8f, 0f);
+        root.transform.localRotation = Quaternion.identity;
+        root.transform.localScale = Vector3.one * 1.6f;
+
+        CreateSpriteRendererObject("MonsterHPFrame", frameSprite, root.transform, Vector2.zero, new Vector2(2.15f, 0.38f), 70);
+        CreateSpriteRendererObject("MonsterHPBar", barSprite, root.transform, Vector2.zero, new Vector2(2.68f, 0.36f), 71);
+
+        return root.transform;
     }
 
     private static Sprite[] LoadCrystalBugStateSprites(string folderPath)
@@ -742,6 +790,52 @@ public static class MageAttackSetup
         CreateUiSprite("MPStatusBar", UiStatusBarPath, hudObject.transform, new Vector2(1.93f, -0.55f), new Vector2(2.55f, 0.255f), 100);
         CreateUiSprite("MPBar", UiMpBarPath, hudObject.transform, new Vector2(1.93f, -0.55f), new Vector2(2.38f, 0.1f), 101);
         CreateUiText("MPText", "150/150", hudObject.transform, new Vector2(1.92f, -0.545f), 103);
+
+        CreateSkillIcon("Skill_Ice_Disabled", SkillIcePath, hudObject.transform, new Vector2(0.78f, -1.02f));
+        CreateSkillIcon("Skill_Fire_Disabled", SkillFirePath, hudObject.transform, new Vector2(1.24f, -1.02f));
+        CreateSkillIcon("Skill_Lightning_Disabled", SkillLightningPath, hudObject.transform, new Vector2(1.7f, -1.02f));
+    }
+
+    private static void CreateSkillIcon(string name, string sourcePath, Transform parent, Vector2 localPosition)
+    {
+        Sprite sprite = CreateOrUpdateDisabledSkillSprite(sourcePath);
+        if (sprite == null)
+        {
+            Debug.LogWarning($"Missing skill icon sprite: {sourcePath}");
+            return;
+        }
+
+        CreateSpriteRendererObject(name, sprite, parent, localPosition, new Vector2(0.34f, 0.34f), 106);
+    }
+
+    private static Sprite CreateOrUpdateDisabledSkillSprite(string sourcePath)
+    {
+        Texture2D sourceTexture = LoadReadableTexture(sourcePath);
+        if (sourceTexture == null)
+        {
+            return null;
+        }
+
+        Directory.CreateDirectory(DisabledSkillIconFolder);
+        Texture2D disabledTexture = new Texture2D(sourceTexture.width, sourceTexture.height, TextureFormat.RGBA32, false);
+        Color32[] pixels = sourceTexture.GetPixels32();
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            Color32 pixel = pixels[i];
+            byte luminance = (byte)Mathf.Clamp(Mathf.RoundToInt((pixel.r * 0.299f + pixel.g * 0.587f + pixel.b * 0.114f) * 0.45f), 0, 255);
+            pixels[i] = new Color32(luminance, luminance, luminance, (byte)Mathf.RoundToInt(pixel.a * 0.72f));
+        }
+
+        disabledTexture.SetPixels32(pixels);
+        disabledTexture.Apply();
+
+        string destinationPath = DisabledSkillIconFolder + "/" + Path.GetFileNameWithoutExtension(sourcePath) + "_disabled.png";
+        File.WriteAllBytes(destinationPath, disabledTexture.EncodeToPNG());
+        Object.DestroyImmediate(sourceTexture);
+        Object.DestroyImmediate(disabledTexture);
+
+        AssetDatabase.ImportAsset(destinationPath, ImportAssetOptions.ForceUpdate);
+        return ConfigureUiSprite(destinationPath);
     }
 
     private static Sprite CreateOrUpdateMagePortraitSprite()
@@ -801,6 +895,18 @@ public static class MageAttackSetup
 
     private static void CreateUiText(string name, string text, Transform parent, Vector2 localPosition, int sortingOrder)
     {
+        GameObject textRoot = new GameObject(name);
+        textRoot.transform.SetParent(parent);
+        textRoot.transform.localPosition = new Vector3(localPosition.x, localPosition.y, 0f);
+
+        CreateUiTextLayer(name + "_Shadow", text, textRoot.transform, new Vector2(0.018f, -0.018f), new Color(0.02f, 0.02f, 0.03f, 0.95f), sortingOrder);
+        CreateUiTextLayer(name + "_OutlineLeft", text, textRoot.transform, new Vector2(-0.012f, 0f), new Color(0.02f, 0.02f, 0.03f, 1f), sortingOrder);
+        CreateUiTextLayer(name + "_OutlineRight", text, textRoot.transform, new Vector2(0.012f, 0f), new Color(0.02f, 0.02f, 0.03f, 1f), sortingOrder);
+        CreateUiTextLayer(name + "_Face", text, textRoot.transform, Vector2.zero, new Color(1f, 0.98f, 0.86f, 1f), sortingOrder + 1);
+    }
+
+    private static void CreateUiTextLayer(string name, string text, Transform parent, Vector2 localPosition, Color color, int sortingOrder)
+    {
         GameObject textObject = new GameObject(name);
         textObject.transform.SetParent(parent);
         textObject.transform.localPosition = new Vector3(localPosition.x, localPosition.y, 0f);
@@ -809,9 +915,9 @@ public static class MageAttackSetup
         textMesh.text = text;
         textMesh.anchor = TextAnchor.MiddleCenter;
         textMesh.alignment = TextAlignment.Center;
-        textMesh.fontSize = 48;
-        textMesh.characterSize = 0.018f;
-        textMesh.color = new Color(0.95f, 0.97f, 1f, 1f);
+        textMesh.fontSize = 72;
+        textMesh.characterSize = 0.02f;
+        textMesh.color = color;
 
         MeshRenderer renderer = textObject.GetComponent<MeshRenderer>();
         renderer.sortingOrder = sortingOrder;

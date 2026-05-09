@@ -20,6 +20,10 @@ public sealed class MagePlayerController : MonoBehaviour
     [SerializeField] private float jumpHeight = 0.9f;
     [SerializeField] private float jumpDuration = 1.15f;
     [SerializeField] private int landingFrameCount = 4;
+    [SerializeField] private int maxHealth = 350;
+    [SerializeField] private int maxMana = 150;
+    [SerializeField] private int attackManaCost = 15;
+    [SerializeField] private float deathGroundOffset = -0.28f;
 
     private SpriteRenderer spriteRenderer;
     private MageAttackEvents attackEvents;
@@ -33,6 +37,20 @@ public sealed class MagePlayerController : MonoBehaviour
     private bool isDead;
     private bool projectileSpawned;
     private bool attackDamageApplied;
+    private int currentHealth;
+    private int currentMana;
+    private Transform hpBar;
+    private Transform mpBar;
+    private Vector3 hpBarFullScale = Vector3.one;
+    private Vector3 mpBarFullScale = Vector3.one;
+    private Vector3 hpBarFullLocalPosition;
+    private Vector3 mpBarFullLocalPosition;
+    private float hpBarFullWidth;
+    private float mpBarFullWidth;
+    private TextMesh[] hpTextMeshes = new TextMesh[0];
+    private TextMesh[] mpTextMeshes = new TextMesh[0];
+
+    public bool IsDead => isDead;
 
     private enum AnimationState
     {
@@ -53,6 +71,10 @@ public sealed class MagePlayerController : MonoBehaviour
         }
 
         groundY = transform.position.y;
+        currentHealth = maxHealth;
+        currentMana = maxMana;
+        BindStatusHud();
+        UpdateStatusHud();
         Play(AnimationState.Idle, true);
     }
 
@@ -85,7 +107,7 @@ public sealed class MagePlayerController : MonoBehaviour
             SetFacing(horizontal);
         }
 
-        if (keyboard.jKey.wasPressedThisFrame && !isAttacking)
+        if (keyboard.jKey.wasPressedThisFrame && !isAttacking && TrySpendMana(attackManaCost))
         {
             isAttacking = true;
             projectileSpawned = false;
@@ -121,6 +143,9 @@ public sealed class MagePlayerController : MonoBehaviour
         isJumping = false;
         isLanding = false;
         isAttacking = false;
+        Vector3 position = transform.position;
+        position.y = groundY + deathGroundOffset;
+        transform.position = position;
         Play(AnimationState.Death, true);
     }
 
@@ -173,6 +198,107 @@ public sealed class MagePlayerController : MonoBehaviour
 
         isAttacking = false;
         Play(AnimationState.Idle, true);
+    }
+
+    public void TakeDamage(int amount)
+    {
+        if (isDead)
+        {
+            return;
+        }
+
+        currentHealth = Mathf.Max(0, currentHealth - Mathf.Max(0, amount));
+        UpdateStatusHud();
+        if (currentHealth <= 0)
+        {
+            PlayDeath();
+        }
+    }
+
+    private bool TrySpendMana(int amount)
+    {
+        int cost = Mathf.Max(0, amount);
+        if (currentMana < cost)
+        {
+            return false;
+        }
+
+        currentMana -= cost;
+        UpdateStatusHud();
+        return true;
+    }
+
+    private void BindStatusHud()
+    {
+        hpBar = FindTransform("HPBar");
+        mpBar = FindTransform("MPBar");
+        CacheBar(hpBar, out hpBarFullScale, out hpBarFullLocalPosition, out hpBarFullWidth);
+        CacheBar(mpBar, out mpBarFullScale, out mpBarFullLocalPosition, out mpBarFullWidth);
+
+        hpTextMeshes = FindTextMeshes("HPText");
+        mpTextMeshes = FindTextMeshes("MPText");
+    }
+
+    private static Transform FindTransform(string objectName)
+    {
+        GameObject target = GameObject.Find(objectName);
+        return target != null ? target.transform : null;
+    }
+
+    private static TextMesh[] FindTextMeshes(string objectName)
+    {
+        GameObject target = GameObject.Find(objectName);
+        return target != null ? target.GetComponentsInChildren<TextMesh>(true) : new TextMesh[0];
+    }
+
+    private static void CacheBar(Transform bar, out Vector3 fullScale, out Vector3 fullLocalPosition, out float fullWidth)
+    {
+        fullScale = Vector3.one;
+        fullLocalPosition = Vector3.zero;
+        fullWidth = 0f;
+        if (bar == null)
+        {
+            return;
+        }
+
+        fullScale = bar.localScale;
+        fullLocalPosition = bar.localPosition;
+        SpriteRenderer renderer = bar.GetComponent<SpriteRenderer>();
+        fullWidth = renderer != null ? renderer.sprite.bounds.size.x * fullScale.x : fullScale.x;
+    }
+
+    private void UpdateStatusHud()
+    {
+        float healthRatio = Mathf.Clamp01((float)currentHealth / Mathf.Max(1, maxHealth));
+        float manaRatio = Mathf.Clamp01((float)currentMana / Mathf.Max(1, maxMana));
+        UpdateBar(hpBar, hpBarFullScale, hpBarFullLocalPosition, hpBarFullWidth, healthRatio);
+        UpdateBar(mpBar, mpBarFullScale, mpBarFullLocalPosition, mpBarFullWidth, manaRatio);
+        SetText(hpTextMeshes, currentHealth + "/" + maxHealth);
+        SetText(mpTextMeshes, currentMana + "/" + maxMana);
+    }
+
+    private static void UpdateBar(Transform bar, Vector3 fullScale, Vector3 fullLocalPosition, float fullWidth, float ratio)
+    {
+        if (bar == null)
+        {
+            return;
+        }
+
+        Vector3 scale = fullScale;
+        scale.x = fullScale.x * ratio;
+        bar.localScale = scale;
+
+        Vector3 position = fullLocalPosition;
+        position.x -= (1f - ratio) * fullWidth * 0.5f;
+        bar.localPosition = position;
+    }
+
+    private static void SetText(TextMesh[] textMeshes, string value)
+    {
+        for (int i = 0; i < textMeshes.Length; i++)
+        {
+            textMeshes[i].text = value;
+        }
     }
 
     private void UpdateOneShotAnimation(Sprite[] frames, float frameRate, AnimationState state)

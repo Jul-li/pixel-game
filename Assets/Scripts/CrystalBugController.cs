@@ -10,12 +10,18 @@ public sealed class CrystalBugController : MonoBehaviour
     [SerializeField] private float stopX = 5.8f;
     [SerializeField] private float attackDistance = 1.35f;
     [SerializeField] private float chaseResumeDistance = 1.6f;
+    [SerializeField] private float attackVerticalRange = 0.58f;
+    [SerializeField] private int attackDamage = 25;
+    [SerializeField] private int attackDamageFrameIndex = 8;
     [SerializeField] private Transform player;
     [SerializeField] private bool flipSpriteToFaceLeft;
 
     private SpriteRenderer spriteRenderer;
     private SimpleEnemyHealth health;
+    private MagePlayerController playerController;
     private float stateStartTime;
+    private int lastAttackFrameIndex = -1;
+    private bool attackDamageApplied;
     private EnemyState currentState = EnemyState.Walk;
 
     private enum EnemyState
@@ -38,6 +44,10 @@ public sealed class CrystalBugController : MonoBehaviour
                 player = playerObject.transform;
             }
         }
+        if (player != null)
+        {
+            playerController = player.GetComponent<MagePlayerController>();
+        }
 
         if (spriteRenderer != null)
         {
@@ -49,6 +59,13 @@ public sealed class CrystalBugController : MonoBehaviour
     {
         if (health != null && health.IsDead)
         {
+            return;
+        }
+
+        if (playerController != null && playerController.IsDead)
+        {
+            SetState(EnemyState.Walk);
+            UpdateAnimation(walkFrames, walkFrameRate);
             return;
         }
 
@@ -74,6 +91,7 @@ public sealed class CrystalBugController : MonoBehaviour
         if (currentState == EnemyState.Attack)
         {
             UpdateAnimation(attackFrames, attackFrameRate);
+            TryDealAttackDamage(distanceToPlayer);
             return;
         }
 
@@ -89,6 +107,7 @@ public sealed class CrystalBugController : MonoBehaviour
         {
             SetState(EnemyState.Attack);
             UpdateAnimation(attackFrames, attackFrameRate);
+            TryDealAttackDamage(float.PositiveInfinity);
             return;
         }
 
@@ -106,6 +125,8 @@ public sealed class CrystalBugController : MonoBehaviour
 
         currentState = state;
         stateStartTime = Time.time;
+        lastAttackFrameIndex = -1;
+        attackDamageApplied = false;
     }
 
     private void UpdateFacing(float offsetToPlayer)
@@ -127,6 +148,32 @@ public sealed class CrystalBugController : MonoBehaviour
         }
 
         int frameIndex = Mathf.FloorToInt((Time.time - stateStartTime) * frameRate) % frames.Length;
+        if (frameIndex < lastAttackFrameIndex)
+        {
+            attackDamageApplied = false;
+        }
+
+        lastAttackFrameIndex = frameIndex;
         spriteRenderer.sprite = frames[frameIndex];
+    }
+
+    private void TryDealAttackDamage(float distanceToPlayer)
+    {
+        if (attackDamageApplied || playerController == null || attackFrames == null || attackFrames.Length == 0)
+        {
+            return;
+        }
+
+        int clampedDamageFrame = Mathf.Clamp(attackDamageFrameIndex, 0, attackFrames.Length - 1);
+        float verticalDistanceToPlayer = player != null ? Mathf.Abs(player.position.y - transform.position.y) : float.PositiveInfinity;
+        if (lastAttackFrameIndex < clampedDamageFrame ||
+            distanceToPlayer > attackDistance + 0.25f ||
+            verticalDistanceToPlayer > attackVerticalRange)
+        {
+            return;
+        }
+
+        attackDamageApplied = true;
+        playerController.TakeDamage(attackDamage);
     }
 }
